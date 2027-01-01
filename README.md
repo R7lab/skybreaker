@@ -4,6 +4,8 @@ A 60-second competitive sky-bridge tug-of-war duel built for **Cloud9 x JetBrain
 
 100% original IP — zero third-party trademarks, characters, logos, or external CDN dependencies. Pure ES modules + Canvas 2D + synthesized Web Audio.
 
+**Demo Video**: [Watch `skybreaker-demo.mp4` (1280×720 H.264/AAC)](https://r7ai.xyz/skybreaker/assets/skybreaker-demo.mp4) · **Live Game**: [r7ai.xyz/skybreaker](https://r7ai.xyz/skybreaker/) · **Instant Challenge**: [`?seed=4242&rival=closer`](https://r7ai.xyz/skybreaker/?seed=4242&rival=closer)
+
 ## Play in 5 Seconds
 
 - **1-Player Instant Duel**: Pick an adaptive AI rival (*Trickster*, *Wall*, or *Closer*) and hit **PLAY**.
@@ -39,7 +41,7 @@ Open `http://127.0.0.1:8080/` in any modern browser.
 node --test tests/engine.test.mjs
 ```
 
-Uses Node's built-in `node:test` runner with zero npm dependencies (`10` deterministic simulation tests).
+Uses Node's built-in `node:test` runner with zero npm dependencies (`14` deterministic simulation & QR encoding tests).
 
 ## Architecture
 
