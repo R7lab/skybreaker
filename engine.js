@@ -2,10 +2,12 @@
  * SKYBREAKER — Pure zero-dependency deterministic duel engine & Web Audio synth.
  * Works identically in Node.js (ES modules) and modern browsers.
  */
+import { drawQrOnContext } from './qr.js';
 
 export const MOVES = Object.freeze(['STRIKE', 'PARRY', 'FEINT']);
 export const AI_PERSONALITIES = Object.freeze(['trickster', 'wall', 'closer']);
 export const SIDES = Object.freeze(['left', 'right']);
+export const CHALLENGE_BASE_URL = 'https://r7ai.xyz/skybreaker/';
 
 export const CONFIG = Object.freeze({
   MATCH_DURATION_MS: 60000,
@@ -35,6 +37,13 @@ export const CONFIG = Object.freeze({
   CLUTCH_POST_FRAMES: 66,
   HISTORY_MAX: 8,
   DRAW_EPSILON: 0.5,
+  CROWD_BOOST_AMOUNT: 2,
+  CROWD_OD_CAP_PER_ROUND: 12,
+  CROWD_TUG_STEP: 14,
+  CROWD_COOLDOWN_MS: 180,
+  CROWD_DECAY_PER_SEC: 7,
+  SURGE_THRESHOLD_MS: 15000,
+  SURGE_MULT: 2,
   MOVE_STATS: Object.freeze({
     STRIKE: Object.freeze({
       startupMs: 70,
@@ -93,6 +102,41 @@ export function getSectorIndex(corePos) {
   if (c <= 20) return 2;
   if (c <= 60) return 3;
   return 4;
+}
+
+export function buildChallengeUrl(seed, rival = 'trickster') {
+  const safeSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 20270112;
+  const safeRival = AI_SET.has(rival) ? rival : 'trickster';
+  return `${CHALLENGE_BASE_URL}?seed=${safeSeed}&rival=${safeRival}`;
+}
+
+export function parseChallengeParams(search = '') {
+  const raw = String(search || '').trim();
+  if (!raw) return { hasChallenge: false, seed: null, rival: null };
+  const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw);
+  const seedRaw = params.get('seed');
+  const rivalRaw = (params.get('rival') || '').toLowerCase();
+  const rival = AI_SET.has(rivalRaw) ? rivalRaw : null;
+  if (seedRaw === null || seedRaw === '') {
+    return { hasChallenge: false, seed: null, rival };
+  }
+  if (!/^\d+$/.test(seedRaw)) {
+    return { hasChallenge: false, seed: null, rival };
+  }
+  const parsed = Number(seedRaw);
+  if (!Number.isFinite(parsed)) {
+    return { hasChallenge: false, seed: null, rival };
+  }
+  return {
+    hasChallenge: true,
+    seed: parsed >>> 0,
+    rival: rival || 'trickster',
+  };
+}
+
+export function isSurgeActive(state) {
+  if (!state || state.phase !== 'playing') return false;
+  return state.remainingMs <= CONFIG.SURGE_THRESHOLD_MS;
 }
 
 function makeFighter(side, name, isAi) {
@@ -224,6 +268,13 @@ export function createMatchState(options = {}) {
     clutchPeakIntensity: 0,
     clutchPendingPost: 0,
     clutchCaptured: false,
+    // Crowd Hype Tug-of-War & Final-15s Surge state
+    crowdTug: 0, // -100 (left crowd lead) .. +100 (right crowd lead)
+    crowdGranted: { left: 0, right: 0 },
+    crowdCooldownMs: { left: 0, right: 0 },
+    crowdCheers: { left: 0, right: 0 },
+    surgeActive: false,
+    surgeAnnounced: false,
     accumMs: 0,
     matchId: seed,
   };
@@ -362,6 +413,46 @@ function pushCore(state, delta, instigatorSide) {
 
 export function canAct(player) {
   return player.staggerMs <= 0 && player.cooldownMs <= 0;
+}
+
+/**
+ * Spectator Crowd Hype tug-of-war cheer boost.
+ * Strictly capped at CONFIG.CROWD_OD_CAP_PER_ROUND (+12 OD) per side per round.
+ * Doubles during Final-15s Surge comeback window.
+ */
+export function submitCrowdCheer(state, side) {
+  const noop = { applied: false, overdriveAdded: 0, multiplier: 1, capped: false, surge: false };
+  if (!state || state.phase !== 'playing') return noop;
+  if (side !== 'left' && side !== 'right') return noop;
+  if ((state.crowdCooldownMs?.[side] || 0) > 0) return noop;
+
+  const surge = isSurgeActive(state);
+  const multiplier = surge ? CONFIG.SURGE_MULT : 1;
+  state.crowdCooldownMs[side] = CONFIG.CROWD_COOLDOWN_MS;
+  state.crowdCheers[side] += 1;
+
+  const dir = side === 'left' ? -1 : 1;
+  state.crowdTug = clamp(state.crowdTug + dir * CONFIG.CROWD_TUG_STEP * multiplier, -100, 100);
+
+  const already = state.crowdGranted[side] || 0;
+  const remainingCap = Math.max(0, CONFIG.CROWD_OD_CAP_PER_ROUND - already);
+  const baseBoost = CONFIG.CROWD_BOOST_AMOUNT * multiplier;
+  const overdriveAdded = Math.min(baseBoost, remainingCap);
+  if (overdriveAdded > 0) {
+    state.crowdGranted[side] = already + overdriveAdded;
+    addOverdrive(state, state.players[side], overdriveAdded);
+  }
+  const capped = state.crowdGranted[side] >= CONFIG.CROWD_OD_CAP_PER_ROUND;
+  pushEvent(state, 'CROWD_CHEER', {
+    side,
+    multiplier,
+    surge,
+    overdriveAdded,
+    capped,
+    crowdTug: state.crowdTug,
+    intensity: surge ? 0.55 : 0.3,
+  });
+  return { applied: true, overdriveAdded, multiplier, capped, surge };
 }
 
 export function submitMove(state, side, move) {
@@ -767,6 +858,25 @@ function stepFixed(state, dtMs) {
   state.remainingMs = Math.max(0, state.remainingMs - dtMs);
   state.frameCount += 1;
 
+  // Crowd hype cooldowns, smooth tug-of-war decay & Final-15s Surge trigger
+  state.crowdCooldownMs.left = Math.max(0, (state.crowdCooldownMs.left || 0) - dtMs);
+  state.crowdCooldownMs.right = Math.max(0, (state.crowdCooldownMs.right || 0) - dtMs);
+  if (Math.abs(state.crowdTug) > 0.01) {
+    const decay = (CONFIG.CROWD_DECAY_PER_SEC * dtMs) / 1000;
+    state.crowdTug =
+      Math.abs(state.crowdTug) <= decay
+        ? 0
+        : state.crowdTug - Math.sign(state.crowdTug) * decay;
+  }
+  if (!state.surgeAnnounced && state.remainingMs <= CONFIG.SURGE_THRESHOLD_MS) {
+    state.surgeAnnounced = true;
+    state.surgeActive = true;
+    setCallout(state, '2× CROWD SURGE!', null, 1300);
+    pushEvent(state, 'SURGE_START', { intensity: 0.9, remainingMs: state.remainingMs });
+  } else {
+    state.surgeActive = state.remainingMs <= CONFIG.SURGE_THRESHOLD_MS;
+  }
+
   for (const side of SIDES) {
     const p = state.players[side];
     if (p.lastHitFlashMs > 0) p.lastHitFlashMs = Math.max(0, p.lastHitFlashMs - dtMs);
@@ -848,6 +958,8 @@ export function getMatchSummary(state) {
     phase: state.phase,
     mode: state.mode,
     aiPersonality: state.aiPersonality,
+    seed: state.seed,
+    challengeUrl: buildChallengeUrl(state.seed, state.aiPersonality),
     winner: state.winner,
     winnerName,
     winReason: state.winReason,
@@ -857,6 +969,10 @@ export function getMatchSummary(state) {
     sectorIndex: state.sectorIndex,
     clutchLabel: state.clutchLabel,
     clutchFrameCount: state.clutchFrames.length,
+    crowdTug: Number((state.crowdTug || 0).toFixed(1)),
+    crowdGranted: { left: state.crowdGranted?.left || 0, right: state.crowdGranted?.right || 0 },
+    crowdCheers: { left: state.crowdCheers?.left || 0, right: state.crowdCheers?.right || 0 },
+    surgeActive: Boolean(state.surgeActive),
     left: { name: state.players.left.name, ...state.players.left.stats },
     right: { name: state.players.right.name, ...state.players.right.stats },
   };
@@ -923,7 +1039,7 @@ export function drawChampionCard(canvas, state, bgImage = null) {
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = '900 84px system-ui, -apple-system, sans-serif';
-  ctx.fillText(summary.winnerName.slice(0, 16).toUpperCase(), 58, 268);
+  ctx.fillText(summary.winnerName.slice(0, 16).toUpperCase(), 58, 268, 860);
 
   // Sub-header matchup line
   ctx.fillStyle = '#cbd5e1';
@@ -932,8 +1048,32 @@ export function drawChampionCard(canvas, state, bgImage = null) {
   ctx.fillText(
     `${summary.left.name}  vs  ${summary.right.name}   •   ${modeText}   •   ${summary.durationSec}s`,
     58,
-    318
+    318,
+    860
   );
+
+  // Crisp pure-white-backed, integer-pixel pure-black scannable challenge QR (upper right)
+  const challengeUrl = buildChallengeUrl(state.seed, state.aiPersonality);
+  const qrModulePx = 4;
+  const qrQuiet = 4;
+  const qrRightX = W - 58;
+  const qrY = 58;
+  const qrMeta = drawQrOnContext(ctx, qrRightX, qrY, challengeUrl, {
+    modulePx: qrModulePx,
+    quietModules: qrQuiet,
+    bg: '#ffffff',
+    fg: '#000000',
+    rightAlign: true,
+  });
+  const qrCenterX = qrRightX - qrMeta.width / 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = accent;
+  ctx.font = '900 15px system-ui, -apple-system, sans-serif';
+  ctx.fillText('SCAN TO DUEL', qrCenterX, qrY + qrMeta.height + 24);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`SEED #${state.seed}`, qrCenterX, qrY + qrMeta.height + 44);
+  ctx.textAlign = 'left';
 
   // Bridge gauge visualization
   const gx = 58;
@@ -1195,6 +1335,26 @@ export class SkybreakerAudio {
     this.updateCrowd(1.0);
   }
 
+  playCheer(surge = false) {
+    this._noiseBurst(surge ? 0.22 : 0.14, surge ? 1650 : 1100, surge ? 0.24 : 0.14);
+    this._tone({
+      type: 'triangle',
+      startFreq: surge ? 587 : 440,
+      endFreq: surge ? 880 : 587,
+      duration: surge ? 0.18 : 0.11,
+      gain: surge ? 0.16 : 0.1,
+    });
+  }
+
+  playSurge() {
+    // Synthesized golden crowd-roar swell for the Final-15s 2x Comeback Surge
+    this._noiseBurst(0.85, 720, 0.32);
+    this._tone({ type: 'sawtooth', startFreq: 146, endFreq: 440, duration: 0.65, gain: 0.22 });
+    this._tone({ type: 'triangle', startFreq: 293, endFreq: 587, duration: 0.72, gain: 0.22, delay: 0.08 });
+    this._tone({ type: 'sine', startFreq: 587, endFreq: 1175, duration: 0.55, gain: 0.18, delay: 0.22 });
+    this.updateCrowd(1.0);
+  }
+
   playEvent(ev) {
     if (!ev || this.muted) return;
     switch (ev.type) {
@@ -1215,6 +1375,12 @@ export class SkybreakerAudio {
         break;
       case 'OVERDRIVE':
         this.playOverdrive();
+        break;
+      case 'SURGE_START':
+        this.playSurge();
+        break;
+      case 'CROWD_CHEER':
+        this.playCheer(Boolean(ev.surge));
         break;
       case 'COUNTDOWN':
         this.playCountdown(ev.step);
