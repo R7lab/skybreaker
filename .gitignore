@@ -1,0 +1,6 @@
+*.codex-raw.txt
+.DS_Store
+node_modules/
+__pycache__/
+*.pyc
+qa_*.png
