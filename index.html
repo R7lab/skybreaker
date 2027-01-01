@@ -1401,6 +1401,12 @@ body.attract .attract-pill {display:flex}
   #titleEmbers {display:none}
   #impact.show {opacity:1;transform:translateX(-50%)}
 }
+body[data-phase="countdown"] #r7fb-root,
+body[data-phase="playing"] #r7fb-root {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease;
+}
 </style>
 </head>
 <body data-phase="title">
