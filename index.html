@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090f21">
 <meta name="description" content="SKYBREAKER. A 60-second competitive skybridge duel. Strike, parry and feint your way to victory.">
+<link rel="canonical" href="https://r7ai.xyz/skybreaker/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://r7ai.xyz/skybreaker/">
+<meta property="og:title" content="SKYBREAKER — 60-Second Skybridge Mind-Game Duel">
+<meta property="og:description" content="Zero-dependency 1P/2P skybridge tug-of-war with Crowd Hype, 0.25× clutch replay, Booth Champion PNG cards, and 1-scan QR rematch challenges.">
+<meta property="og:image" content="https://r7ai.xyz/skybreaker/assets/hero-arena.jpg">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SKYBREAKER — 60-Second Skybridge Mind-Game Duel">
+<meta name="twitter:description" content="Strike, parry, and feint on a collapsing 5-sector skybridge. Instant browser play — 1P vs adaptive AI or 2P local.">
+<meta name="twitter:image" content="https://r7ai.xyz/skybreaker/assets/hero-arena.jpg">
 <title>SKYBREAKER — Skybridge Duel</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080f20'/%3E%3Cpath d='M36 6 12 36h17l-5 22 28-32H34l2-20z' fill='%23ffdf39'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="./assets/hero-arena.jpg">
@@ -692,13 +704,12 @@ body[data-phase="countdown"] .action-dock {opacity:.75}
   font-size:clamp(44px,6.1vw,86px);
   line-height:1.03;
   letter-spacing:-.055em;
-  text-shadow:0 .065em #071024,0 0 36px #389eff50;
   background:linear-gradient(#fff 24%,#e2efff 66%,#adc9ea);
   background-clip:text;
   -webkit-background-clip:text;
   -webkit-text-fill-color:transparent;
   -webkit-text-stroke:0;
-  filter:drop-shadow(0 5px 0 #061023);
+  filter:drop-shadow(0 5px 0 #061023) drop-shadow(0 0 24px rgba(56,158,255,.55));
   overflow-wrap:anywhere;
   padding:0 .15em .09em;
 }
@@ -940,7 +951,7 @@ dialog .primary-button b {font-size:21px}
   .action-dock.two .move-pad .pad-icon {width:25px;height:25px}
   .action-dock.two .move-pad b {font-size:15px}
   #impact {top:29%;font-size:clamp(32px,8vw,49px)}
-  .results {width:min(91%,520px);gap:13px;padding:calc(70px + env(safe-area-inset-top,0px)) 0 calc(22px + env(safe-area-inset-bottom,0px))}
+  .results {width:min(91%,520px);gap:13px;padding:calc(70px + env(safe-area-inset-top,0px)) 0 calc(68px + env(safe-area-inset-bottom,0px))}
   .reason {font-size:11px}
   .winner-banner {font-size:clamp(34px,8.6vw,56px)}
   .stats-board {gap:9px}
@@ -1000,6 +1011,7 @@ dialog .primary-button b {font-size:21px}
   .play-wrap .primary-button svg {width:25px;height:27px}
   .start-key {letter-spacing:.12em}
   .player-name {font-size:14px}
+  .name-prefix {display:none}
   .player-tag {font-size:9px;padding:3px 4px}
   .player-line {gap:4px}
   .hud {grid-template-columns:minmax(0,1fr) 89px minmax(0,1fr)}
@@ -1106,7 +1118,15 @@ dialog .primary-button b {font-size:21px}
   .move-pad .pad-icon,.action-dock.two .move-pad .pad-icon {width:23px;height:23px}
   .move-pad b,.action-dock.two .move-pad b {font-size:13px}
   .move-pad kbd,.action-dock.two .move-pad kbd {font-size:10px;min-width:16px;height:17px}
-  #impact {top:25%;font-size:34px}
+  #impact {top:33%;font-size:clamp(22px,3.4vw,28px)}
+  #impact.show {animation:impact-in-low .85s cubic-bezier(.11,.76,.19,1) both}
+  @keyframes impact-in-low {
+    0% {transform:translate(-50%,16px) scale(1.35) rotate(-4deg);opacity:0}
+    12% {transform:translate(-50%,0) scale(.95) rotate(-2deg);opacity:1}
+    25% {transform:translate(-50%,0) scale(1) rotate(-2deg)}
+    70% {opacity:1}
+    100% {transform:translate(-50%,-8px) scale(1.03) rotate(-2deg);opacity:0}
+  }
   .results {padding-top:20px;gap:10px;justify-content:flex-start}
   .winner-banner {font-size:40px}
   .reason {font-size:10px}
@@ -1198,7 +1218,7 @@ body.attract .attract-pill {display:flex}
   z-index:4;
   left:50%;
   transform:translateX(-50%);
-  top:calc(clamp(132px,15.8vh,160px) + env(safe-area-inset-top,0px));
+  top:calc(clamp(149px,16.8vh,172px) + env(safe-area-inset-top,0px));
   width:min(74%,640px);
   display:grid;
   grid-template-columns:auto minmax(0,1fr) auto;
@@ -1841,7 +1861,7 @@ body[data-phase="playing"] #r7fb-root {
 
 <script type="module">
 import {
-  CONFIG, MOVES, AI_PERSONALITIES, createMatchState, startMatch,
+  CONFIG, createMatchState, startMatch,
   submitMove, submitCrowdCheer, isSurgeActive, stepMatch, drainEvents, getSectorIndex,
   getClutchPlaybackFrame, getMatchSummary, drawChampionCard,
   buildChallengeUrl, parseChallengeParams, SkybreakerAudio
@@ -1871,9 +1891,9 @@ const sides = ['left', 'right'];
 const moves = ['STRIKE', 'PARRY', 'FEINT'];
 const keys = { left: ['A', 'S', 'D'], right: ['J', 'K', 'L'] };
 const rivals = [
-  { id:'trickster', label:'Trickster', color:'#c593ff' },
-  { id:'wall', label:'Wall', color:'#5feaff' },
-  { id:'closer', label:'Closer', color:'#ff687b' }
+  { id:'trickster', label:'Trickster', color:'#c593ff', tip:'Reads Parries and baits guard breaks with Feints.' },
+  { id:'wall', label:'Wall', color:'#5feaff', tip:'Reflect-heavy defender waiting to punish Strikes.' },
+  { id:'closer', label:'Closer', color:'#ff687b', tip:'Relentless Strike pressure built for Bridge KOs.' }
 ];
 const teams = {
   left: { color:'#46e7ff', light:'#b6faff', deep:'#0876c9', dark:'#12385f' },
@@ -2095,12 +2115,14 @@ function seedEmbers() {
 seedEmbers();
 
 function unlockAudio() {
-  if (audioReady) return;
+  if (audioReady && audio.ctx && audio.ctx.state === 'running') return;
   try {
     const result = audio.unlock();
-    audioReady = true;
     if (result && typeof result.catch === 'function') {
-      result.catch(() => { audioReady = false; });
+      result.then(() => { audioReady = Boolean(audio.ctx && audio.ctx.state === 'running'); })
+            .catch(() => { audioReady = false; });
+    } else {
+      audioReady = Boolean(result);
     }
   } catch { audioReady = false; }
 }
@@ -2134,8 +2156,7 @@ function configureTitle() {
   $('rivalIcon').setAttribute('href','#' + rival.id);
   $('rivalSwitch').style.setProperty('--rival-color',rival.color);
   $('rivalNextName').setAttribute('aria-label',`AI rival ${rival.label}. Select next rival`);
-  const personality = AI_PERSONALITIES?.[rival.id];
-  $('rivalNextName').title = typeof personality?.description === 'string' ? personality.description : rival.label;
+  $('rivalNextName').title = rival.tip || rival.label;
   updateCrownUI();
 }
 function chooseMode(next) {
@@ -2189,6 +2210,19 @@ function resetEffects() {
   }
 }
 
+function setPlayerNameNode(node, fullName) {
+  const s = String(fullName || '');
+  const parts = s.split(' ');
+  if (parts.length === 2 && (parts[0] === 'MIRAGE' || parts[0] === 'AEGIS' || parts[0] === 'APEX')) {
+    node.replaceChildren();
+    const pre = document.createElement('span');
+    pre.className = 'name-prefix';
+    pre.textContent = parts[0] + ' ';
+    node.append(pre, document.createTextNode(parts[1]));
+    return;
+  }
+  setText(node, s);
+}
 function begin(forcedSeed = null) {
   if (helpDialog.open || !['title','ended'].includes(state.phase)) return;
   setAttractActive(false);
@@ -2204,7 +2238,7 @@ function begin(forcedSeed = null) {
   $('actionDock').classList.toggle('two',mode === '2p');
   setText($('rightTag'),mode === '2p' ? 'P2' : 'CPU');
   setText($('leftName'),playerName('left'));
-  setText($('rightName'),playerName('right'));
+  setPlayerNameNode($('rightName'),playerName('right'));
   setText($('leftControlLabel'),mode === '2p' ? 'PLAYER 1' : 'YOUR MOVES');
   $('endStage').scrollTop = 0;
   lastTime = performance.now();
@@ -2424,7 +2458,7 @@ function consumeEvents() {
 function updateCountdown() {
   let value = '';
   if (state.phase === 'countdown') {
-    value = String(clamp(Math.ceil(finite(state.countdownMs,3000)/1000),1,3));
+    value = String(clamp(Math.ceil(finite(state.countdownMs,2400)/800),1,3));
   } else if (state.phase === 'playing' && state.elapsedMs < 610) {
     value = 'BREAK';
   }
@@ -2481,8 +2515,8 @@ function updateHud() {
     group.classList.toggle('staggered',staggered);
     group.classList.toggle('recovering',cd > 0);
     if (cd > 0) {
-      const moveConfig = MOVES?.[p.move];
-      cooldownPeaks[side] = Math.max(cooldownPeaks[side],cd,finite(moveConfig?.cooldownMs));
+      const moveConfig = CONFIG.MOVE_STATS?.[p.move];
+      cooldownPeaks[side] = Math.max(cooldownPeaks[side],cd,finite(moveConfig?.totalMs));
     } else cooldownPeaks[side] = 0;
     const fraction = cd > 0 ? clamp(cd/Math.max(1,cooldownPeaks[side]),0,1) : 0;
     setText($(side+'Status'),staggered ? 'STAGGER' : cd > 0 ? (Math.ceil(cd/100)/10).toFixed(1)+'s' : '');
@@ -3012,11 +3046,11 @@ function renderArena(ctx,frame,now,isReplay) {
   const portrait=w<h*.85;
   const smallLandscape=h<550 && w>h;
   const scale=Math.max(.27,Math.min(w/1080,h/640)*(isReplay?1.04:1));
-  const artScale=portrait?Math.min(w/810,h/710):scale;
+  const artScale=portrait?Math.min(w/880,h/720):scale;
   const s=clamp(artScale,.29,1.65);
   const position=clamp(finite(frame.coreDisplayPos ?? frame.corePos),-100,100);
   const danger=Math.abs(position)/100;
-  const left=w*(portrait?.125:.133);
+  const left=w*(portrait?.16:.133);
   const right=w-left;
   const cx=left+(position+100)/200*(right-left);
   const cy=h*(isReplay?.478:portrait?(mode==='2p'?.446:.49):smallLandscape?.48:.493);
@@ -3024,9 +3058,9 @@ function renderArena(ctx,frame,now,isReplay) {
   const r=Math.max(16,Math.min(w*.057,h*.072,48*s+8));
   const current=frame.sectorIndex ?? frame.sector ?? getSectorIndex(position);
   const cracks=frame.crackedSectors ?? frame.cracks ?? [0,0,0,0,0];
-  const shake=motionQuery.matches?0:clamp(finite(frame.screenShake ?? frame.shake),0,16);
-  const dx=Math.sin(time*143.3)*shake*.72;
-  const dy=Math.cos(time*173.5)*shake*.62;
+  const shake=motionQuery.matches?0:clamp(finite(frame.screenShake ?? frame.shake),0,2);
+  const dx=Math.sin(time*143.3)*shake*8*s;
+  const dy=Math.cos(time*173.5)*shake*6*s;
   const pLeft=frame.players?.left ?? frame.left;
   const pRight=frame.players?.right ?? frame.right;
   const geo={w,h,left,right,cy,bridgeY,scale:s};
@@ -3076,12 +3110,22 @@ heroImg.addEventListener('load',() => {
   if (state.phase==='ended') paintCard();
 });
 
+function activeChallengeUrl() {
+  return state.mode === '2p'
+    ? 'https://r7ai.xyz/skybreaker/'
+    : buildChallengeUrl(state.seed, state.aiPersonality);
+}
 function prepareResults() {
   recordMatchOutcome();
   const summary=getMatchSummary(state) || {};
-  const challengeUrl = buildChallengeUrl(state.seed, state.aiPersonality);
+  const challengeUrl = activeChallengeUrl();
   renderQrToCanvas(qrCanvas, challengeUrl, { modulePx: 4, quietModules: 4, bg: '#ffffff', fg: '#000000' });
-  setText($('qrSeedLabel'), `SEED #${state.seed} · VS ${upper(state.aiPersonality)}`);
+  setText(
+    $('qrSeedLabel'),
+    state.mode === '2p'
+      ? `SEED #${state.seed} · 2P LOCAL`
+      : `SEED #${state.seed} · VS ${upper(state.aiPersonality)}`
+  );
   setText($('qrUrlLabel'), challengeUrl);
   setText($('copyChallengeText'), 'COPY LINK');
   const isDraw=state.winner==='draw' || state.winReason==='DRAW';
@@ -3147,7 +3191,7 @@ $('replayScrub').addEventListener('input',event => {
   drawReplay();
 });
 $('copyChallengeBtn').addEventListener('click', async () => {
-  const url = buildChallengeUrl(state.seed, state.aiPersonality);
+  const url = activeChallengeUrl();
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(url);
@@ -3243,6 +3287,14 @@ if (bootChallenge.hasChallenge) {
 }
 requestAnimationFrame(frameLoop);
 </script>
-<script defer src="/media/r7-feedback.js" data-product="skybreaker"></script>
+<script>
+if (location.hostname === 'r7ai.xyz' || location.hostname.endsWith('.r7ai.xyz')) {
+  const s = document.createElement('script');
+  s.defer = true;
+  s.src = '/media/r7-feedback.js';
+  s.dataset.product = 'skybreaker';
+  document.body.appendChild(s);
+}
+</script>
 </body>
 </html>

@@ -41,12 +41,13 @@ Open `http://127.0.0.1:8080/` in any modern browser.
 node --test tests/engine.test.mjs
 ```
 
-Uses Node's built-in `node:test` runner with zero npm dependencies (`14` deterministic simulation & QR encoding tests).
+Uses Node's built-in `node:test` runner with zero npm dependencies (`18` deterministic simulation & QR encoding tests).
 
 ## Architecture
 
 - [`engine.js`](./engine.js) — Zero-dependency deterministic 60 Hz simulation engine, Mulberry32 seeded PRNG, 3-personality adaptive AI, collapsing 5-sector bridge state, 180-frame Clutch Buffer, `1200×630` Canvas Champion Card renderer, and `SkybreakerAudio` Web Audio synthesizer.
-- [`index.html`](./index.html) — Standalone responsive frontend designed from a blank canvas with zero external CDNs and zero unsafe DOM sinks (`innerHTML` / `outerHTML` / `document.write` / `insertAdjacentHTML`).
+- [`qr.js`](./qr.js) — Zero-dependency ISO/IEC 18004 byte-mode QR encoder (Versions 1–6, EC=M, multi-block Reed-Solomon interleaving) powering 1-scan rematch URLs and Champion Cards.
+- [`index.html`](./index.html) — Standalone responsive frontend designed from a blank canvas with Open Graph / Twitter Card metadata, zero external CDNs, and zero unsafe DOM sinks (`innerHTML` / `outerHTML` / `document.write` / `insertAdjacentHTML`).
 - [`assets/hero-arena.jpg`](./assets/hero-arena.jpg) — Original `1600×900` stylized sky-bridge arena illustration (`< 350 KB`, progressive JPEG).
 - [`tests/engine.test.mjs`](./tests/engine.test.mjs) — Deterministic unit tests covering combat rock-paper-mindgame rules, Overdrive scaling, KO/time win conditions, replay determinism, AI validity, and bounds safety.
 - [`AI_SHOWCASE.md`](./AI_SHOWCASE.md) — Transparent breakdown of the AI-powered workflow behind SKYBREAKER.

@@ -260,6 +260,7 @@ export function createMatchState(options = {}) {
     ai: {
       right: makeAiController(aiPersonality),
     },
+    oppMoveSeq: 0,
     // Clutch Frame Buffer state
     ringBuffer: [],
     clutchFrames: [],
@@ -303,7 +304,7 @@ export function startMatch(state, opts = {}) {
     : state.aiPersonality;
   const seed = Number.isFinite(opts.seed) ? (opts.seed >>> 0) : state.seed;
   const names = opts.names || {
-    left: state.players.left.name,
+    left: opts.mode ? undefined : state.players.left.name,
     right:
       opts.mode || opts.aiPersonality
         ? undefined
@@ -357,7 +358,9 @@ function maybeTriggerClutch(state, intensity, label, side) {
     state.clutchSide = side;
     state.clutchPendingPost = CONFIG.CLUTCH_POST_FRAMES;
     state.clutchCaptured = true;
+    return true;
   }
+  return false;
 }
 
 function updateCrackedSectors(state) {
@@ -437,10 +440,12 @@ export function submitCrowdCheer(state, side) {
   const already = state.crowdGranted[side] || 0;
   const remainingCap = Math.max(0, CONFIG.CROWD_OD_CAP_PER_ROUND - already);
   const baseBoost = CONFIG.CROWD_BOOST_AMOUNT * multiplier;
-  const overdriveAdded = Math.min(baseBoost, remainingCap);
+  const player = state.players[side];
+  const headroom = player.overdriveMs > 0 ? 0 : Math.max(0, CONFIG.OVERDRIVE_MAX - player.overdrive);
+  const overdriveAdded = Math.min(baseBoost, remainingCap, headroom);
   if (overdriveAdded > 0) {
     state.crowdGranted[side] = already + overdriveAdded;
-    addOverdrive(state, state.players[side], overdriveAdded);
+    addOverdrive(state, player, overdriveAdded);
   }
   const capped = state.crowdGranted[side] >= CONFIG.CROWD_OD_CAP_PER_ROUND;
   pushEvent(state, 'CROWD_CHEER', {
@@ -478,6 +483,7 @@ export function submitMove(state, side, move) {
     player.moveHistory.shift();
   }
   state.moveSeq += 1;
+  if (side === 'left') state.oppMoveSeq = (state.oppMoveSeq || 0) + 1;
 
   pushEvent(state, 'MOVE_INPUT', {
     side,
@@ -582,9 +588,10 @@ function updateAi(state, dtMs) {
     return;
   }
 
-  // Notice new opponent moves with human-readable reaction window
-  if (opp.move && state.moveSeq !== ctrl.lastReactedMoveSeq) {
-    ctrl.lastReactedMoveSeq = state.moveSeq;
+  // Notice new opponent moves with human-readable reaction window (never re-trigger on AI's own moves)
+  const oppSeq = state.oppMoveSeq || 0;
+  if (opp.move && oppSeq !== ctrl.lastReactedMoveSeq) {
+    ctrl.lastReactedMoveSeq = oppSeq;
     const m = chooseAiMove(state, 'right');
     if (m) {
       const reactMin = ctrl.personality === 'wall' ? 50 : 65;
@@ -608,7 +615,10 @@ function updateAi(state, dtMs) {
 
 function isParryActive(player) {
   if (player.move !== 'PARRY' || player.staggerMs > 0) return false;
-  return player.moveElapsedMs <= CONFIG.MOVE_STATS.PARRY.activeEndMs;
+  return (
+    player.moveElapsedMs >= CONFIG.MOVE_STATS.PARRY.startupMs &&
+    player.moveElapsedMs <= CONFIG.MOVE_STATS.PARRY.activeEndMs
+  );
 }
 
 function isStrikeReady(player) {
@@ -777,9 +787,10 @@ function finalizeWinner(state, winner, winReason) {
   state.winReason = winReason;
   state.screenShake = winReason === 'KO' ? 1.0 : 0.6;
   const label = winReason === 'KO' ? 'BRIDGE KO' : winner === 'draw' ? 'DEADLOCK' : 'FINAL BELL';
+  let updatedClutch = false;
   if (winner !== 'draw') {
     setCallout(state, winReason === 'KO' ? 'SKYBRIDGE KO!' : 'VICTORY!', winner, 3000);
-    maybeTriggerClutch(state, winReason === 'KO' ? 1.05 : 0.72, label, winner);
+    updatedClutch = maybeTriggerClutch(state, winReason === 'KO' ? 1.05 : 0.72, label, winner);
   } else {
     setCallout(state, 'DEADLOCK!', null, 3000);
   }
@@ -789,9 +800,12 @@ function finalizeWinner(state, winner, winReason) {
     corePos: state.corePos,
     intensity: 1.0,
   });
-  // Freeze clutch buffer right away if we haven't captured any peak yet
-  if (!state.clutchFrames.length && state.ringBuffer.length) {
-    state.clutchFrames = state.ringBuffer.slice();
+  // Snapshot immediately when final peak replaces an earlier highlight or when buffer is still empty
+  if (updatedClutch || !state.clutchFrames.length) {
+    state.clutchFrames = state.ringBuffer
+      .concat([snapshotFrame(state)])
+      .slice(-CONFIG.CLUTCH_FRAMES_MAX);
+    state.clutchPendingPost = 0;
   }
 }
 
@@ -1053,7 +1067,10 @@ export function drawChampionCard(canvas, state, bgImage = null) {
   );
 
   // Crisp pure-white-backed, integer-pixel pure-black scannable challenge QR (upper right)
-  const challengeUrl = buildChallengeUrl(state.seed, state.aiPersonality);
+  const isTwoPlayer = summary.mode === '2p';
+  const challengeUrl = isTwoPlayer
+    ? CHALLENGE_BASE_URL
+    : buildChallengeUrl(state.seed, state.aiPersonality);
   const qrModulePx = 4;
   const qrQuiet = 4;
   const qrRightX = W - 58;
@@ -1069,10 +1086,10 @@ export function drawChampionCard(canvas, state, bgImage = null) {
   ctx.textAlign = 'center';
   ctx.fillStyle = accent;
   ctx.font = '900 15px system-ui, -apple-system, sans-serif';
-  ctx.fillText('SCAN TO DUEL', qrCenterX, qrY + qrMeta.height + 24);
+  ctx.fillText(isTwoPlayer ? 'SCAN TO PLAY' : 'SCAN TO DUEL', qrCenterX, qrY + qrMeta.height + 24);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '700 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`SEED #${state.seed}`, qrCenterX, qrY + qrMeta.height + 44);
+  ctx.fillText(isTwoPlayer ? '2P LOCAL DUEL' : `VS ${summary.aiPersonality.toUpperCase()} AI`, qrCenterX, qrY + qrMeta.height + 44);
   ctx.textAlign = 'left';
 
   // Bridge gauge visualization
@@ -1106,12 +1123,19 @@ export function drawChampionCard(canvas, state, bgImage = null) {
 
   // Stats strip
   const winnerStats = isLeftWin ? summary.left : summary.right;
-  const cards = [
-    { k: 'CLUTCH MOMENT', v: summary.clutchLabel },
-    { k: 'PARRY REFLECTS', v: String(winnerStats.reflects) },
-    { k: 'GUARD BREAKS', v: String(winnerStats.guardBreaks) },
-    { k: 'MAX STREAK', v: String(winnerStats.maxStreak) },
-  ];
+  const cards = isDraw
+    ? [
+        { k: 'CLUTCH MOMENT', v: summary.clutchLabel },
+        { k: 'CORE CLASHES', v: String(summary.left.clashes) },
+        { k: 'REFLECTS (P1/P2)', v: `${summary.left.reflects} / ${summary.right.reflects}` },
+        { k: 'BREAKS (P1/P2)', v: `${summary.left.guardBreaks} / ${summary.right.guardBreaks}` },
+      ]
+    : [
+        { k: 'CLUTCH MOMENT', v: summary.clutchLabel },
+        { k: 'PARRY REFLECTS', v: String(winnerStats.reflects) },
+        { k: 'GUARD BREAKS', v: String(winnerStats.guardBreaks) },
+        { k: 'MAX STREAK', v: String(winnerStats.maxStreak) },
+      ];
   const cw = (W - 116 - 48) / 4;
   cards.forEach((item, i) => {
     const x = 58 + i * (cw + 16);
@@ -1131,7 +1155,7 @@ export function drawChampionCard(canvas, state, bgImage = null) {
   // Footer
   ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
   ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-  ctx.fillText('SKYBREAKER • 60-Second Sky-Bridge Mind-Game Duel', 58, 578);
+  ctx.fillText('SKYBREAKER  •  r7ai.xyz/skybreaker', 58, 578);
   const seedText = `SEED #${state.seed}`;
   const tw = ctx.measureText(seedText).width;
   ctx.fillText(seedText, W - 58 - tw, 578);

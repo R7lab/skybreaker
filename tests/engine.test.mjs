@@ -363,3 +363,66 @@ test('qr.js encodes valid ISO/IEC 18004 matrices across Versions 1-6 EC=M', () =
 
   assert.throws(() => encodeQrMatrix('a'.repeat(120)), RangeError);
 });
+
+test('BRIDGE KO refreshes clutchFrames so replay matches final KO moment', () => {
+  const s = makeLive2P(303);
+  // First create an early PARRY REVERSAL peak at t ~ 0.2s
+  assert.equal(submitMove(s, 'right', 'PARRY'), true);
+  advance(s, 40);
+  assert.equal(submitMove(s, 'left', 'STRIKE'), true);
+  advance(s, 1800);
+  assert.equal(s.clutchLabel, 'PARRY REVERSAL');
+  assert.ok(s.clutchFrames.length > 0);
+  const earlyLastPos = s.clutchFrames[s.clutchFrames.length - 1].corePos;
+  assert.ok(earlyLastPos < 0);
+
+  // Move forward and land a BRIDGE KO at t > 5s
+  advance(s, 3500);
+  s.corePos = 90;
+  assert.equal(submitMove(s, 'left', 'STRIKE'), true);
+  advance(s, 160);
+  assert.equal(s.phase, 'ended');
+  assert.equal(s.winReason, 'KO');
+  assert.equal(s.clutchLabel, 'BRIDGE KO');
+  const koLastFrame = s.clutchFrames[s.clutchFrames.length - 1];
+  assert.equal(koLastFrame.corePos, 100, 'clutch replay must end on the KO frame, not stale earlier highlight');
+});
+
+test('PARRY enforces startupMs before reflecting STRIKE', () => {
+  const s = makeLive2P(404);
+  assert.equal(submitMove(s, 'left', 'STRIKE'), true);
+  // Advance 4 exact fixed frames (66.67ms < STRIKE.startupMs = 70ms)
+  advance(s, CONFIG.FIXED_DT_MS * 4);
+  assert.equal(submitMove(s, 'right', 'PARRY'), true);
+  // Advance 1 exact fixed frame: STRIKE hits at 83.33ms while PARRY is at 16.67ms (< startupMs = 20ms)
+  advance(s, CONFIG.FIXED_DT_MS);
+  assert.equal(s.players.right.stats.reflects, 0, 'frame-1 parry must not reflect before startupMs');
+  assert.equal(s.corePos, CONFIG.STRIKE_PUSH, 'strike should land cleanly before parry startup finishes');
+});
+
+test('Crowd Hype ignores active Overdrive burn and startMatch resets names on mode switch', () => {
+  const s = makeLive2P(606);
+  s.players.left.overdrive = 100;
+  s.players.left.overdriveMs = 2000;
+  const duringOd = submitCrowdCheer(s, 'left');
+  assert.equal(duringOd.applied, true);
+  assert.equal(duringOd.overdriveAdded, 0);
+  assert.equal(s.crowdGranted.left, 0, 'must not burn +12 round cap while already in Overdrive');
+
+  // Switching 2p -> 1p resets left player name back to default YOU
+  assert.equal(s.players.left.name, 'PILOT 1');
+  startMatch(s, { mode: '1p', aiPersonality: 'wall', skipCountdown: true });
+  assert.equal(s.players.left.name, 'YOU');
+  assert.equal(s.players.right.name, 'AEGIS WALL');
+});
+
+test('AI controller tracks opponent moveSeq independently of its own moves', () => {
+  const s = createMatchState({ mode: '1p', aiPersonality: 'trickster', seed: 808 });
+  startMatch(s, { skipCountdown: true });
+  assert.equal(s.oppMoveSeq, 0);
+  assert.equal(submitMove(s, 'right', 'STRIKE'), true);
+  assert.equal(s.moveSeq, 1);
+  assert.equal(s.oppMoveSeq, 0, 'AI move must not bump oppMoveSeq');
+  assert.equal(submitMove(s, 'left', 'PARRY'), true);
+  assert.equal(s.oppMoveSeq, 1, 'left player move must bump oppMoveSeq');
+});
